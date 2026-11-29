@@ -19,14 +19,16 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Postavi Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
       - name: Postavi Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Generiraj Gradle Wrapper i izgradi APK
-        run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug
+      - name: Izgradi APK
+        run: gradle assembleDebug
 
       - name: Spremi gotov APK za preuzimanje
         uses: actions/upload-artifact@v4
