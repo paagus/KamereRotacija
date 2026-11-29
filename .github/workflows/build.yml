@@ -24,9 +24,6 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Postavi Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Izgradi APK
         run: gradle assembleDebug
 
