@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:gravity="center">
+
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Odaberi xx.m3u datoteku"
+        android:textSize="18sp"
+        android:layout_marginBottom="20dp" />
+
+    <Button
+        android:id="@+id/btnOdaberiDatoteku"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="1. Učitaj xx.m3u listu" />
+
+    <EditText
+        android:id="@+id/etMinute"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Vrijeme prikaza po kameri (u minutama)"
+        android:inputType="number"
+        android:text="1"
+        android:layout_marginTop="16dp" />
+
+    <Button
+        android:id="@+id/btnStartStop"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="2. Pokreni rotaciju"
+        android:layout_marginTop="24dp"
+        android:enabled="false" />
+
+</LinearLayout>
