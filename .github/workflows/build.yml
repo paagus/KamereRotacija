@@ -192,6 +192,7 @@ jobs:
               }
           }
           END_FILE
+          python3 -c 'ns="http://android.com"; open("app/src/main/AndroidManifest.xml","w").write(f"<manifest xmlns:android=\"{ns}\"><uses-permission android:name=\"android.permission.INTERNET\"/><uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/><queries><package android:name=\"org.videolan.vlc\"/></queries><application android:label=\"Kamere Rotacija\" android:theme=\"@style/Theme.AppCompat.Light.DarkActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>")'
 
           gradle assembleDebug
 
