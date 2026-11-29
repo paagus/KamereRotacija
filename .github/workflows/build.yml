@@ -24,8 +24,198 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Izgradi APK
-        run: gradle assembleDebug
+      - name: Kreiraj konfiguraciju
+        run: |
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/java/com/tvojprojekt/kamererotacija
+
+          cat << 'END_FILE' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KamereRotacija"
+          include ':app'
+          END_FILE
+
+          cat << 'END_FILE' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+          }
+          END_FILE
+
+          cat << 'END_FILE' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          END_FILE
+
+          cat << 'END_FILE' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.tvojprojekt.kamererotacija'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.tvojprojekt.kamererotacija"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
+          }
+          END_FILE
+      - name: Kreiraj kod aplikacije i APK
+        run: |
+          cat << 'END_FILE' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+              <queries>
+                  <package android:name="org.videolan.vlc" />
+              </queries>
+              <application
+                  android:allowBackup="true"
+                  android:label="Kamere Rotacija"
+                  android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          END_FILE
+
+          cat << 'END_FILE' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://android.com"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:padding="24dp"
+              android:gravity="center">
+              <TextView android:id="@+id/tvStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Odaberi xx.m3u datoteku" android:textSize="18sp" android:layout_marginBottom="20dp" />
+              <Button android:id="@+id/btnOdaberiDatoteku" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="1. Učitaj xx.m3u listu" />
+              <EditText android:id="@+id/etMinute" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Vrijeme prikaza (minute)" android:inputType="number" android:text="1" android:layout_marginTop="16dp" />
+              <Button android:id="@+id/btnStartStop" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2. Pokreni rotaciju" android:layout_marginTop="24dp" android:enabled="false" />
+          </LinearLayout>
+          END_FILE
+
+          cat << 'END_FILE' > app/src/main/java/com/tvojprojekt/kamererotacija/MainActivity.kt
+          package com.tvojprojekt.kamererotacija
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Bundle
+          import android.widget.*
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.lifecycle.lifecycleScope
+          import kotlinx.coroutines.*
+          import java.io.*
+
+          class MainActivity : AppCompatActivity() {
+              private var listaKamera = listOf<String>()
+              private var rotacijaJob: Job? = null
+              private var jePokrenuto = false
+              private lateinit var tvStatus: TextView
+              private lateinit var btnStartStop: Button
+              private lateinit var etMinute: EditText
+
+              private val odaberiLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                  uri?.let { parsiraj(it) }
+              }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+                  tvStatus = findViewById(R.id.tvStatus)
+                  btnStartStop = findViewById(R.id.btnStartStop)
+                  etMinute = findViewById(R.id.etMinute)
+                  findViewById<Button>(R.id.btnOdaberiDatoteku).setOnClickListener { odaberiLauncher.launch("*/*") }
+                  btnStartStop.setOnClickListener { if (jePokrenuto) zaustavi() else pokreni() }
+              }
+
+              private fun parsiraj(uri: Uri) {
+                  val linkovi = mutableListOf<String>()
+                  contentResolver.openInputStream(uri)?.use { stream ->
+                      BufferedReader(InputStreamReader(stream)).forEachLine {
+                          val l = it.trim()
+                          if (l.isNotEmpty() && !l.startsWith("#")) linkovi.add(l)
+                      }
+                  }
+                  if (linkovi.isNotEmpty()) {
+                      listaKamera = linkovi
+                      tvStatus.text = "Učitano kamera: ${listaKamera.size}"
+                      btnStartStop.isEnabled = true
+                  } else Toast.makeText(this, "Prazna lista!", Toast.LENGTH_SHORT).show()
+              }
+
+              private fun pokreni() {
+                  val ms = (etMinute.text.toString().toLongOrNull() ?: 1L) * 60000L
+                  jePokrenuto = true
+                  btnStartStop.text = "Zaustavi rotaciju"
+                  rotacijaJob = lifecycleScope.launch {
+                      var idx = 0
+                      while (isActive) {
+                          otvoriVlc(listaKamera[idx], idx + 1)
+                          delay(ms)
+                          idx = (idx + 1) % listaKamera.size
+                      }
+                  }
+              }
+
+              private fun zaustavi() {
+                  rotacijaJob?.cancel()
+                  jePokrenuto = false
+                  btnStartStop.text = "Pokreni rotaciju"
+              }
+
+              private fun otvoriVlc(url: String, br: Int) {
+                  try {
+                      startActivity(Intent(Intent.ACTION_VIEW).apply {
+                          setPackage("org.videolan.vlc")
+                          setDataAndType(Uri.parse(url), "video/*")
+                          putExtra("title", "Kamera $br")
+                          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      })
+                  } catch (e: Exception) {
+                      Toast.makeText(this, "VLC nije instaliran!", Toast.LENGTH_LONG).show()
+                      zaustavi()
+                  }
+              }
+          }
+          END_FILE
+
+          gradle assembleDebug
 
       - name: Spremi gotov APK za preuzimanje
         uses: actions/upload-artifact@v4
