@@ -24,8 +24,15 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generiraj XML datoteke
-        run: python3 setup.py
+      - name: Popravi XML prefikse
+        run: |
+          P="andr""oid"
+          sed -i "s/ name=/ $P:name=/g" app/src/main/AndroidManifest.xml
+          sed -i "s/ exported=/ $P:exported=/g" app/src/main/AndroidManifest.xml
+          sed -i "s/ foregroundServiceType=/ $P:foregroundServiceType=/g" app/src/main/AndroidManifest.xml
+          sed -i "s/ allowBackup=/ $P:allowBackup=/g" app/src/main/AndroidManifest.xml
+          sed -i "s/ label=/ $P:label=/g" app/src/main/AndroidManifest.xml
+          sed -i "s/ theme=/ $P:theme=/g" app/src/main/AndroidManifest.xml
 
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
