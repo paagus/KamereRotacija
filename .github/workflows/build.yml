@@ -28,11 +28,115 @@ jobs:
           mkdir -p app/src/main/java/com/example/cameraviewer
           mkdir -p app/src/main/res/layout
           find . -name "MainActivity.kt" -exec mv {} app/src/main/java/com/example/cameraviewer/MainActivity.kt \; 2>/dev/null || true
-          find . -name "CameraCycleService.kt" -exec mv {} app/src/main/java/com/example/cameraviewer/CameraCycleService.kt \; 2>/dev/null || true
           sed -i '1s/.*/package com.example.cameraviewer/' app/src/main/java/com/example/cameraviewer/MainActivity.kt
-          sed -i '1s/.*/package com.example.cameraviewer/' app/src/main/java/com/example/cameraviewer/CameraCycleService.kt
+          cat << 'EOF' > app/src/main/java/com/example/cameraviewer/CameraCycleService.kt
+          package com.example.cameraviewer
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import android.os.PowerManager
+          import androidx.core.app.NotificationCompat
+
+          class CameraCycleService : Service() {
+              private val handler = Handler(Looper.getMainLooper())
+              private var urls: List<String> = emptyList()
+              private var names: List<String> = emptyList()
+              private var intervalMillis: Long = 60_000L
+              private var currentIndex = 0
+              private var wakeLock: PowerManager.WakeLock? = null
+
+              private val switchCameraRunnable = object : Runnable {
+                  override fun run() {
+                      if (urls.isNotEmpty()) {
+                          val url = urls[currentIndex]
+                          val name = names.getOrElse(currentIndex) { "Kamera ${currentIndex + 1}" }
+                          openInVlc(url, name)
+                          updateNotification("Aktivno: $name (${currentIndex + 1}/${urls.size})")
+                          currentIndex = (currentIndex + 1) % urls.size
+                          handler.postDelayed(this, intervalMillis)
+                      }
+                  }
+              }
+
+              override fun onCreate() {
+                  super.onCreate()
+                  val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+                  wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CameraViewer::WakeLock")
+                  wakeLock?.acquire()
+              }
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  val incomingUrls = intent?.getStringArrayListExtra("URLS")
+                  val incomingNames = intent?.getStringArrayListExtra("NAMES")
+                  val minutes = intent?.getIntExtra("MINUTES", 1) ?: 1
+                  if (!incomingUrls.isNullOrEmpty()) {
+                      urls = incomingUrls
+                      names = incomingNames ?: emptyList()
+                      intervalMillis = minutes * 60 * 1000L
+                      currentIndex = 0
+                      startForegroundNotification("Pokrećem...")
+                      handler.removeCallbacks(switchCameraRunnable)
+                      handler.post(switchCameraRunnable)
+                  }
+                  return START_STICKY
+              }
+
+              private fun openInVlc(url: String, title: String) {
+                  try {
+                      val vlcIntent = Intent(Intent.ACTION_VIEW).apply {
+                          setPackage("org.videolan.vlc")
+                          setDataAndType(Uri.parse(url), "video/*")
+                          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                          putExtra("title", title)
+                          putExtra("from_start", true)
+                      }
+                      startActivity(vlcIntent)
+                  } catch (e: Exception) {
+                      e.printStackTrace()
+                  }
+              }
+
+              private fun startForegroundNotification(text: String) {
+                  val channelId = "camera_cycle_channel"
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val channel = NotificationChannel(channelId, "Rotacija kamera", NotificationManager.IMPORTANCE_LOW)
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                  }
+                  startForeground(1, buildNotification(text))
+              }
+
+              private fun updateNotification(text: String) {
+                  val manager = getSystemService(NotificationManager::class.java)
+                  manager.notify(1, buildNotification(text))
+              }
+
+              private fun buildNotification(text: String) = NotificationCompat.Builder(this, "camera_cycle_channel")
+                  .setContentTitle("Nadzorni sustav")
+                  .setContentText(text)
+                  .setSmallIcon(android.R.drawable.ic_menu_camera)
+                  .setOnlyAlertOnce(true)
+                  .build()
+
+              override fun onDestroy() {
+                  handler.removeCallbacks(switchCameraRunnable)
+                  if (wakeLock?.isHeld == true) wakeLock?.release()
+                  super.onDestroy()
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+          }
+          EOF
           echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPG1hbmlmZXN0IHhtbG5zOmFuZHJvaWQ9Imh0dHA6Ly9zY2hlbWFzLmFuZHJvaWQuY29tL2Fway9yZXMvYW5kcm9pZCI+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLklOVEVSTkVUIiAvPgogICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5GT1JFR1JPVU5EX1NFUlZJQ0UiIC8+CiAgICA8dXNlcy1wZXJtaXNzaW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5wZXJtaXNzaW9uLkZPUkVHUk9VTkRfU0VSVklDRV9NRURJQV9QTEFZQ0FDSyIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uU1lTVEVNX0FMRVJUX1dJTkRPVyIgLz4KICAgIDx1c2VzLXBlcm1pc3Npb24gYW5kcm9pZDpuYW1lPSJhbmRyb2lkLnBlcm1pc3Npb24uV0FLRV9MT0NLIiAvPgogICAgPHVzZXMtcGVybWlzc2lvbiBhbmRyb2lkOm5hbWU9ImFuZHJvaWQucGVybWlzc2lvbi5QT1NUX05PVElGSUNBVElPTlMiIC8+CiAgICA8YXBwbGljYXRpb24gYW5kcm9pZDphbGxvd0JhY2t1cD0idHJ1ZSIgYW5kcm9pZDpsYWJlbD0iQ2FtZXJhIFZpZXdlciIgYW5kcm9pZDp0aGVtZT0iQHN0eWxlL1RoZW1lLkFwcENvbXBhdC5MaWdodC5EYXJrQWN0aW9uQmFyIj4KICAgICAgICA8YWN0aXZpdHkgYW5kcm9pZDpuYW1lPSIuTWFpbkFjdGl2aXR5IiBhbmRyb2lkOmV4cG9ydGVkPSJ0cnVlIj4KICAgICAgICAgICAgPGludGVudC1maWx0ZXI+CiAgICAgICAgICAgICAgICA8YWN0aW9uIGFuZHJvaWQ6bmFtZT0iYW5kcm9pZC5pbnRlbnQuYWN0aW9uLk1BSU4iIC8+CiAgICAgICAgICAgICAgICA8Y2F0ZWdvcnkgYW5kcm9pZDpuYW1lPSJhbmRyb2lkLmludGVudC5jYXRlZ29yeS5MQVVOQ0hFUiIgLz4KICAgICAgICAgICAgPC9pbnRlbnQtZmlsdGVyPgogICAgICAgIDwvYWN0aXZpdHk+CiAgICAgICAgPHNlcnZpY2UgYW5kcm9pZDpuYW1lPSIuQ2FtZXJhQ3ljbGVTZXJ2aWNlIiBhbmRyb2lkOmV4cG9ydGVkPSJmYWxzZSIgYW5kcm9pZDpmb3JlZ3JvdW5kU2VydmljZVR5cGU9Im1lZGlhUGxheWJhY2siIC8+CiAgICA8L2FwcGxpY2F0aW9uPgo8L21hbmlmZXN0Pg==" | base64 -d | sed 's/Q0FDSy/QkFDSy/g' > app/src/main/AndroidManifest.xml
           echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPExpbmVhckxheW91dCB4bWxuczphbmRyb2lkPSJodHRwOi8vc2NoZW1hcy5hbmRyb2lkLmNvbS9hcGsvcmVzL2FuZHJvaWQiIGFuZHJvaWQ6bGF5b3V0X3dpZHRoPSJtYXRjaF9wYXJlbnQiIGFuZHJvaWQ6bGF5b3V0X2hlaWdodD0ibWF0Y2hfcGFyZW50IiBhbmRyb2lkOmdyYXZpdHk9ImNlbnRlcl9ob3Jpem9udGFsIiBhbmRyb2lkOm9yaWVudGF0aW9uPSJ2ZXJ0aWNhbCIgYW5kcm9pZDpwYWRkaW5nPSIyNGRwIj4KICAgIDxCdXR0b24gYW5kcm9pZDppZD0iQCtpZC9idG5TZWxlY3RGaWxlIiBhbmRyb2lkOmxheW91dF93aWR0aD0ibWF0Y2hfcGFyZW50IiBhbmRyb2lkOmxheW91dF9oZWlnaHQ9IndyYXBfY29udGVudCIgYW5kcm9pZDp0ZXh0PSIxLiBPZGFiZXJpIHh4Lm0zdSBkYXRvdGVrdSIgLz4KICAgIDxUZXh0VmlldyBhbmRyb2lkOmlkPSJAI2lkL3R2U3RhdHVzIiBhbmRyb2lkOmxheW91dF93aWR0aD0id3JhcF9jb250ZW50IiBhbmRyb2lkOmxheW91dF9oZWlnaHQ9IndyYXBfY29udGVudCIgYW5kcm9pZDpsYXlvdXRfbWFyZ2luVG9wPSIxMmRwIiBhbmRyb2lkOnRleHQ9Ik5pamUgdWNpdGFuYSBsaXN0YSIgYW5kcm9pZDp0ZXh0U2l6ZT0iMTZzcCIgLz4KICAgIDxFZGl0VGV4dCBhbmRyb2lkOmlkPSJAI2lkL2V0TWludXRlcyIgYW5kcm9pZDpsYXlvdXRfd2lkdGg9Im1hdGNoX3BhcmVudCIgYW5kcm9pZDpsYXlvdXRfaGVpZ2h0PSJ3cmFwX2NvbnRlbnQiIGFuZHJvaWQ6bGF5b3V0X21hcmdpblRvcD0iMjRkcCIgYW5kcm9pZDpoaW50PSIyLiBUcmFqYW5qZSBwbyBrYW1lcmkgKG1pbnV0YSkiIGFuZHJvaWQ6aW5wdXRUeXBlPSJudW1iZXIiIGFuZHJvaWQ6dGV4dD0iMSIgLz4KICAgIDxCdXR0b24gYW5kcm9pZDppZD0iQCtpZC9idG5TdGFydCIgYW5kcm9pZDpsYXlvdXRfd2lkdGg9Im1hdGNoX3BhcmVudCIgYW5kcm9pZDpsYXlvdXRfaGVpZ2h0PSJ3cmFwX2NvbnRlbnQiIGFuZHJvaWQ6bGF5b3V0X21hcmdpblRvcD0iMjRkcCIgYW5kcm9pZDp0ZXh0PSIzLiBQb2tyZW5pIHByaWtheiB1IFZMQy11IiAvPgogICAgPEJ1dHRvbiBhbmRyb2lkOmlkPSJAI2lkL2J0blN0b3AiIGFuZHJvaWQ6bGF5b3V0X3dpZHRoPSJtYXRjaF9wYXJlbnQiIGFuZHJvaWQ6bGF5b3V0X2hlaWdodD0id3JhcF9jb250ZW50IiBhbmRyb2lkOmxheW91dF9tYXJnaW5Ub3A9IjhkcCIgYW5kcm9pZDp0ZXh0PSJaYXVzdGF2aSIgLz4KPC9MaW5lYXJMYXlvdXQ+" | base64 -d | sed 's/@#id/@+id/g' > app/src/main/res/layout/activity_main.xml
+     
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
 
