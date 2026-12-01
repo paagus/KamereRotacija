@@ -24,6 +24,26 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Popravi XML atribute
+        run: |
+          sed -i 's/ name=/ android:name=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ exported=/ android:exported=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ foregroundServiceType=/ android:foregroundServiceType=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ allowBackup=/ android:allowBackup=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ label=/ android:label=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ theme=/ android:theme=/g' app/src/main/AndroidManifest.xml
+          sed -i 's/ id=/ android:id=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ layout_width=/ android:layout_width=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ layout_height=/ android:layout_height=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ layout_marginTop=/ android:layout_marginTop=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ orientation=/ android:orientation=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ gravity=/ android:gravity=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ padding=/ android:padding=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ text=/ android:text=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ textSize=/ android:textSize=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ hint=/ android:hint=/g' app/src/main/res/layout/activity_main.xml
+          sed -i 's/ inputType=/ android:inputType=/g' app/src/main/res/layout/activity_main.xml
+
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
 
