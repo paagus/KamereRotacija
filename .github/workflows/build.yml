@@ -3,14 +3,14 @@ name: Build Android APK
 on:
   push:
     branches: [ "main", "master" ]
-  workflow_dispatch: # Omogućuje ti i ručno pokretanje klikom na gumb
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Preuzmi kod iz repozitorija
+      - name: Preuzmi kod
         uses: actions/checkout@v4
 
       - name: Postavi Javu 17
@@ -19,16 +19,18 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Postavi Gradle i keširanje
-        uses: gradle/actions/setup-gradle@v4
+      - name: Postavi Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Dodaj izvršne ovlasti za gradlew
-        run: chmod +x gradlew
+      - name: Postavi Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Kompajliraj Debug APK
-        run: ./gradlew assembleDebug
+        run: gradle assembleDebug
 
-      - name: Spremi gotov APK za preuzimanje
+      - name: Spremi APK
         uses: actions/upload-artifact@v4
         with:
           name: CameraViewer-APK
