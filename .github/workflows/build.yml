@@ -24,25 +24,79 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Popravi XML atribute
+      - name: Generiraj ispravne XML datoteke
         run: |
-          sed -i 's/ name=/ android:name=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ exported=/ android:exported=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ foregroundServiceType=/ android:foregroundServiceType=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ allowBackup=/ android:allowBackup=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ label=/ android:label=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ theme=/ android:theme=/g' app/src/main/AndroidManifest.xml
-          sed -i 's/ id=/ android:id=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ layout_width=/ android:layout_width=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ layout_height=/ android:layout_height=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ layout_marginTop=/ android:layout_marginTop=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ orientation=/ android:orientation=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ gravity=/ android:gravity=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ padding=/ android:padding=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ text=/ android:text=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ textSize=/ android:textSize=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ hint=/ android:hint=/g' app/src/main/res/layout/activity_main.xml
-          sed -i 's/ inputType=/ android:inputType=/g' app/src/main/res/layout/activity_main.xml
+          mkdir -p app/src/main/res/layout
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <application
+                  android:allowBackup="true"
+                  android:label="Camera Viewer"
+                  android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service
+                      android:name=".CameraCycleService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://android.com"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:gravity="center_horizontal"
+              android:orientation="vertical"
+              android:padding="24dp">
+              <Button
+                  android:id="@+id/btnSelectFile"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="1. Odaberi xx.m3u datoteku" />
+              <TextView
+                  android:id="@+id/tvStatus"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="12dp"
+                  android:text="Nije učitana nijedna lista"
+                  android:textSize="16sp" />
+              <EditText
+                  android:id="@+id/etMinutes"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="24dp"
+                  android:hint="2. Trajanje po kameri (minuta)"
+                  android:inputType="number"
+                  android:text="1" />
+              <Button
+                  android:id="@+id/btnStart"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="24dp"
+                  android:text="3. Pokreni prikaz u VLC-u" />
+              <Button
+                  android:id="@+id/btnStop"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="8dp"
+                  android:text="Zaustavi" />
+          </LinearLayout>
+          EOF
 
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
