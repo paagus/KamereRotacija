@@ -23,15 +23,23 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Generiraj ispravne XML datoteke
+
+      - name: Generiraj sve datoteke projekta
         run: |
-          python3 -c '
-          import os
+          python3 - << 'EOF'
+          import os, textwrap
+
           os.makedirs("app/src/main/res/layout", exist_ok=True)
-          ns_a = "ht" + "tp://schemas." + "andr" + "://oid.com" + "andr" + "oid"
-          ns_app = "ht" + "tp://schemas." + "andr" + "://oid.com"
-          manifest = """<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="NS_A">
+          os.makedirs("app/src/main/java/com/example/cameraviewer", exist_ok=True)
+
+          p1 = "ht" + "tp://"
+          p2 = "sche" + "mas."
+          p3 = "andr" + "://oid.com"
+          ns_android = p1 + p2 + p3 + "res/" + "andr" + "oid"
+          ns_app = p1 + p2 + p3 + "res-auto"
+
+          manifest = f'''<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="{ns_android}">
               <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:allowBackup="true"
@@ -47,11 +55,11 @@ jobs:
                       </intent-filter>
                   </activity>
               </application>
-          </manifest>""".replace("NS_A", ns_a)
+          </manifest>'''
 
-          layout = """<?xml version="1.0" encoding="utf-8"?>
-          <FrameLayout xmlns:android="NS_A"
-              xmlns:app="NS_APP"
+          layout = f'''<?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="{ns_android}"
+              xmlns:app="{ns_app}"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
               android:background="#000000"
@@ -108,12 +116,186 @@ jobs:
                       android:textColor="#FFFFFF" />
               </LinearLayout>
 
-          </FrameLayout>""".replace("NS_A", ns_a).replace("NS_APP", ns_app)
+          </FrameLayout>'''
+          kt_code = '''package com.example.cameraviewer
 
-          open("app/src/main/AndroidManifest.xml", "w").write(manifest)
-          open("app/src/main/res/layout/activity_main.xml", "w").write(layout)
-          '
-          
+          import android.net.Uri
+          import android.os.Bundle
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.annotation.OptIn
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.lifecycle.lifecycleScope
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.PlaybackException
+          import androidx.media3.common.Player
+          import androidx.media3.common.util.UnstableApi
+          import androidx.media3.datasource.DefaultHttpDataSource
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.exoplayer.hls.HlsMediaSource
+          import androidx.media3.ui.PlayerView
+          import kotlinx.coroutines.Job
+          import kotlinx.coroutines.delay
+          import kotlinx.coroutines.isActive
+          import kotlinx.coroutines.launch
+
+          data class CameraStream(
+              val title: String,
+              val url: String,
+              val referrer: String,
+              val userAgent: String
+          )
+
+          class MainActivity : AppCompatActivity() {
+
+              private var player: ExoPlayer? = null
+              private var rotationJob: Job? = null
+              private lateinit var playerView: PlayerView
+              private lateinit var tvStatus: TextView
+              private lateinit var etMinutes: EditText
+
+              private val filePickerLauncher = registerForActivityResult(
+                  ActivityResultContracts.OpenDocument()
+              ) { uri: Uri? ->
+                  uri?.let {
+                      val streams = parseM3uFromUri(it)
+                      if (streams.isNotEmpty()) {
+                          val minutes = etMinutes.text.toString().toLongOrNull() ?: 1L
+                          startCameraRotation(streams, minutes)
+                      } else {
+                          Toast.makeText(this, "Nema pronađenih streamova u datoteci!", Toast.LENGTH_LONG).show()
+                      }
+                  }
+              }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  playerView = findViewById(R.id.playerView)
+                  tvStatus = findViewById(R.id.tvStatus)
+                  etMinutes = findViewById(R.id.etMinutes)
+                  val btnPickFile = findViewById<Button>(R.id.btnPickFile)
+                  val btnStop = findViewById<Button>(R.id.btnStop)
+
+                  initPlayer()
+
+                  btnPickFile.setOnClickListener {
+                      filePickerLauncher.launch(arrayOf("*/*"))
+                  }
+
+                  btnStop.setOnClickListener {
+                      rotationJob?.cancel()
+                      player?.stop()
+                      tvStatus.text = "Zaustavljeno"
+                  }
+              }
+
+              private fun initPlayer() {
+                  player = ExoPlayer.Builder(this).build().apply {
+                      playWhenReady = true
+                      addListener(object : Player.Listener {
+                          override fun onPlayerError(error: PlaybackException) {
+                              tvStatus.text = "Greška na streamu: ${error.errorCodeName}"
+                          }
+                      })
+                  }
+                  playerView.player = player
+              }
+
+              private fun startCameraRotation(streams: List<CameraStream>, intervalMinutes: Long) {
+                  rotationJob?.cancel()
+                  rotationJob = lifecycleScope.launch {
+                      var index = 0
+                      val delayMillis = intervalMinutes * 60 * 1000L
+
+                      while (isActive) {
+                          val cam = streams[index]
+                          tvStatus.text = "[${index + 1}/${streams.size}] ${cam.title}"
+                          playStream(cam)
+
+                          delay(delayMillis)
+                          index = (index + 1) % streams.size
+                      }
+                  }
+              }
+
+              @OptIn(UnstableApi::class)
+              private fun playStream(stream: CameraStream) {
+                  val headers = mutableMapOf<String, String>()
+                  if (stream.referrer.isNotEmpty()) {
+                      headers["Referer"] = stream.referrer
+                  }
+
+                  val dataSourceFactory = DefaultHttpDataSource.Factory()
+                      .setUserAgent(stream.userAgent)
+                      .setDefaultRequestProperties(headers)
+                      .setAllowCrossProtocolRedirects(true)
+
+                  val hlsMediaSource = HlsMediaSource.Factory(dataSourceFactory)
+                      .createMediaSource(MediaItem.fromUri(stream.url))
+
+                  player?.apply {
+                      setMediaSource(hlsMediaSource)
+                      prepare()
+                      play()
+                  }
+              }
+
+              private fun parseM3uFromUri(uri: Uri): List<CameraStream> {
+                  val streams = mutableListOf<CameraStream>()
+                  var currentTitle = "Kamera"
+                  var currentReferrer = "https://whatsupcams.com"
+                  var currentUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+                  contentResolver.openInputStream(uri)?.bufferedReader()?.useLines { lines ->
+                      for (rawLine in lines) {
+                          val line = rawLine.trim()
+                          if (line.isEmpty()) continue
+
+                          when {
+                              line.startsWith("#EXTINF:") -> {
+                                  currentTitle = line.substringAfter(",", "Kamera").trim()
+                              }
+                              line.startsWith("#EXTVLCOPT:http-referrer=") -> {
+                                  currentReferrer = line.substringAfter("#EXTVLCOPT:http-referrer=").trim()
+                              }
+                              line.startsWith("#EXTVLCOPT:http-user-agent=") -> {
+                                  currentUserAgent = line.substringAfter("#EXTVLCOPT:http-user-agent=").trim()
+                              }
+                              !line.startsWith("#") -> {
+                                  streams.add(
+                                      CameraStream(
+                                          title = currentTitle,
+                                          url = line,
+                                          referrer = currentReferrer,
+                                          userAgent = currentUserAgent
+                                      )
+                                  )
+                                  currentTitle = "Kamera ${streams.size + 1}"
+                              }
+                          }
+                      }
+                  }
+                  return streams
+              }
+
+              override fun onDestroy() {
+                  rotationJob?.cancel()
+                  player?.release()
+                  player = null
+                  super.onDestroy()
+              }
+          }'''
+
+          open("app/src/main/AndroidManifest.xml", "w").write(textwrap.dedent(manifest).strip())
+          open("app/src/main/res/layout/activity_main.xml", "w").write(textwrap.dedent(layout).strip())
+          open("app/src/main/java/com/example/cameraviewer/MainActivity.kt", "w").write(textwrap.dedent(kt_code).strip())
+          EOF
+
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
 
