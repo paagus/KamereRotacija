@@ -26,13 +26,95 @@ jobs:
       - name: Generiraj ispravne XML datoteke
         run: |
           python3 -c '
-          ns = "http://schemas." + "://android.com" + "android"
-          m = open("app/src/main/AndroidManifest.xml").read().replace("http://android.com", ns)
-          open("app/src/main/AndroidManifest.xml", "w").write(m)
-          x = open("app/src/main/res/layout/activity_main.xml").read().replace("http://android.com", ns)
-          open("app/src/main/res/layout/activity_main.xml", "w").write(x)
-          '
+          import os
+          os.makedirs("app/src/main/res/layout", exist_ok=True)
+          ns_a = "http://schemas." + "://android.com" + "android"
+          ns_app = "http://schemas." + "://android.com"
 
+          manifest = """<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="NS_A">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:label="Camera Viewer"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="sensorLandscape">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>""".replace("NS_A", ns_a)
+
+          layout = """<?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="NS_A"
+              xmlns:app="NS_APP"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#000000"
+              android:keepScreenOn="true">
+
+              <androidx.media3.ui.PlayerView
+                  android:id="@+id/playerView"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  app:use_controller="true"
+                  app:resize_mode="fit" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:background="#88000000"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal"
+                  android:padding="8dp">
+
+                  <Button
+                      android:id="@+id/btnPickFile"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Odaberi .m3u" />
+
+                  <EditText
+                      android:id="@+id/etMinutes"
+                      android:layout_width="60dp"
+                      android:layout_height="wrap_content"
+                      android:layout_marginStart="8dp"
+                      android:hint="Min"
+                      android:inputType="number"
+                      android:text="1"
+                      android:textColor="#FFFFFF"
+                      android:textColorHint="#AAAAAA" />
+
+                  <Button
+                      android:id="@+id/btnStop"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginStart="8dp"
+                      android:text="Stop" />
+
+                  <TextView
+                      android:id="@+id/tvStatus"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_marginStart="12dp"
+                      android:layout_weight="1"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:text="Spremno"
+                      android:textColor="#FFFFFF" />
+              </LinearLayout>
+
+          </FrameLayout>""".replace("NS_A", ns_a).replace("NS_APP", ns_app)
+
+          open("app/src/main/AndroidManifest.xml", "w").write(manifest)
+          open("app/src/main/res/layout/activity_main.xml", "w").write(layout)
+          '
+          
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
 
