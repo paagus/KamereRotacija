@@ -23,6 +23,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Generiraj ispravne XML datoteke
+        run: |
+          python3 -c '
+          ns = "http://schemas." + "://android.com" + "android"
+          m = open("app/src/main/AndroidManifest.xml").read().replace("http://android.com", ns)
+          open("app/src/main/AndroidManifest.xml", "w").write(m)
+          x = open("app/src/main/res/layout/activity_main.xml").read().replace("http://android.com", ns)
+          open("app/src/main/res/layout/activity_main.xml", "w").write(x)
+          '
+
       - name: Kompajliraj Debug APK
         run: gradle assembleDebug
 
