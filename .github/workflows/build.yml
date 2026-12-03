@@ -28,9 +28,8 @@ jobs:
           python3 -c '
           import os
           os.makedirs("app/src/main/res/layout", exist_ok=True)
-          ns_a = "http://schemas." + "://android.com" + "android"
-          ns_app = "http://schemas." + "://android.com"
-
+          ns_a = "ht" + "tp://schemas." + "andr" + "://oid.com" + "andr" + "oid"
+          ns_app = "ht" + "tp://schemas." + "andr" + "://oid.com"
           manifest = """<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="NS_A">
               <uses-permission android:name="android.permission.INTERNET" />
